@@ -133,6 +133,11 @@ all three hold, technique findings are downgraded one severity step with `LOW`
 confidence and never gate, but they stay in every report. A changed artifact no
 longer qualifies.
 
+Every finding carries a class: `malicious`, `offensive-approved`,
+`offensive-unapproved`, or `hygiene`. Only `offensive-approved` never gates. An
+unapproved technique finding gates, and the triage output says how to declare and
+inventory the skill. See [`docs/INTENT.md`](docs/INTENT.md#finding-classes).
+
 ```bash
 # metadata.skilltriage.intent: offensive-security in SKILL.md
 skilltriage scan --root ~/.claude/skills --inventory --update-inventory
@@ -201,10 +206,12 @@ not gate.
 
 ## Reports
 
-- **text** — human-readable, defaults to a fleet table for multi-target scans.
-- **json** — stable schema `skilltriage/v1`, including policy, findings, plugin
-  components, files with hashes, coverage, and limitations.
-- **markdown** — PR-comment-friendly tables plus per-finding detail.
+- **text** — a triage summary by default: what needs action (grouped by class),
+  approved offensive tooling, and counts below the gate. `--details` prints the
+  full per-finding output, including coverage notes.
+- **json** — stable schema `skilltriage/v1`, including policy, findings, finding
+  classes, plugin components, files with hashes, coverage, and limitations.
+- **markdown** — PR-comment-friendly: a triage section, then the per-finding detail.
 - **sarif** — SARIF 2.1.0. Every scanned file is an artifact with a
   `sha-256` hash; findings point at the artifact index and carry
   `properties.layer = "static"`, so they can be joined with other scanners.

@@ -174,8 +174,10 @@ declared intent requires a matching inventory hash.
   or evidence line cannot break out of a heading, table cell, or code span. It is
   designed for a PR comment: summary table, per-AST tables, and
   per-finding detail.
-- **Text** is fleet-aware: a table for multi-target scans, detail for failing
-  targets (or all targets with `--verbose`).
+- **Text** is a triage view built by `triage.py`: findings that need action
+  grouped by class, approved offensive tooling, and counts below the gate. Full
+  per-finding detail is available with `--details`. Markdown and HTML lead with
+  the same triage view.
 
 ## Inventory and baseline
 

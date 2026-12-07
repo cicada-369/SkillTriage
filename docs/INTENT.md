@@ -94,6 +94,26 @@ Credential access, exfiltration, persistence, identity writes, secret logging,
 approval bypass, permission over-grant, and plugin hook/MCP findings are **not**
 downgraded. Those remain gating regardless of intent.
 
+## Finding classes
+
+Every finding has one class. It is shown in text, Markdown, HTML, JSON
+(`finding_class`), and SARIF (`properties.findingClass`).
+
+| Class | Meaning | Gates? |
+|---|---|---|
+| `malicious` | Concealment, credential theft, exfiltration, persistence, approval bypass, hidden payloads, and other AST01 rules that are not in the technique set. | Yes |
+| `offensive-approved` | One of the six technique rules on a skill whose intent is allowed and whose inventory hash matches. | No; listed under "Approved offensive tooling" |
+| `offensive-unapproved` | The same technique rules on a skill without an approved declaration. | Yes; the fix says to declare the intent, allow it in policy, then run `skilltriage inventory sync` |
+| `hygiene` | Everything else: supply chain, metadata, isolation, governance, scanning gaps. | Yes, by severity, as before |
+
+Changing an approved artifact changes its hash, so its technique findings become
+`offensive-unapproved` until it is re-inventoried.
+
+**Known limit.** `AST01-PY-UNSAFE-CALL` (for example `eval()` or `pickle`) and
+`AST01-PY-SHELL-EXEC` (`shell=True`) are not in the technique set. An approved
+Python offensive skill that uses them still gates as `malicious`. Adding them to
+the set is a policy change; it is not made by this release.
+
 ## Why the inventory gate exists
 
 A declaration lives inside the artifact, so a malicious author can write one.
