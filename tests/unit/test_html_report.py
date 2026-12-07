@@ -128,5 +128,28 @@ class HtmlInjectionTests(unittest.TestCase):
         self.assertIn("\\u202e", html)
 
 
+class TriageSectionTests(unittest.TestCase):
+    def test_triage_section_is_present_and_escapes_targets(self):
+        from skilltriage.models import (
+            AuditResult, Confidence, Finding, ScanReport, Severity, TargetInfo,
+        )
+
+        finding = Finding(
+            rule_id="AST01-EXFIL-CHAIN", ast="AST01", severity=Severity.HIGH,
+            confidence=Confidence.HIGH, path="scripts/x.sh", message="m",
+            finding_class="malicious",
+        )
+        result = AuditResult(
+            target=TargetInfo(input="x", display="<script>alert(1)</script>"),
+            findings=[finding], gating_count=1,
+        )
+        options = AuditOptions(color=False)
+        html = render(ScanReport(results=[result], tool_version="0.1.0"), "html", options)
+        self.assertIn('aria-label="Triage"', html)
+        self.assertIn("Malicious indicator", html)
+        self.assertNotIn("<script>alert", html)
+        self.assertIn("&lt;script&gt;alert(1)&lt;/script&gt;", html)
+
+
 if __name__ == "__main__":
     unittest.main()

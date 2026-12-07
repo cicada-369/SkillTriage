@@ -14,9 +14,12 @@ import hashlib
 import html
 from collections import defaultdict
 
+from ..classes import FindingClass
 from ..models import AST_NAMES, OWASP_URL, AuditResult
 from ..policy import AuditOptions, format_gate
 from ..safety import escape_unsafe
+from ..triage import build_triage
+from .text import UNAPPROVED_FIX
 
 _STYLE = """
 :root{
@@ -300,10 +303,59 @@ def _coverage_html(report) -> str:
     )
 
 
+def _triage_html(report, options: AuditOptions) -> str:
+    view = build_triage(report, options)
+    parts = ['<section class="triage" aria-label="Triage"><h2>Triage</h2>']
+    if view.groups:
+        parts.append(f"<h3>Needs action ({view.gating_total})</h3>")
+        for group in view.groups:
+            parts.append(f"<h4>{_esc(group.title)} ({group.total})</h4>")
+            parts.append(
+                '<table><thead><tr><th scope="col">Severity</th><th scope="col">Rule</th>'
+                '<th scope="col">Target</th><th scope="col">Location</th>'
+                '<th scope="col">Message</th></tr></thead><tbody>'
+            )
+            for row in group.rows:
+                finding = row.finding
+                location = finding.path + (f":{finding.line}" if finding.line else "")
+                parts.append(
+                    f"<tr><td>{_esc(finding.severity.value)}</td>"
+                    f"<td><code>{_esc(finding.rule_id)}</code></td>"
+                    f"<td>{_esc(row.target)}</td><td><code>{_esc(location)}</code></td>"
+                    f"<td>{_esc(finding.message)}</td></tr>"
+                )
+            parts.append("</tbody></table>")
+            if group.hidden:
+                parts.append(f'<p class="note">+{group.hidden} more; see the details below.</p>')
+            if group.finding_class is FindingClass.OFFENSIVE_UNAPPROVED:
+                parts.append(f'<p class="note">Fix: {_esc(UNAPPROVED_FIX)}</p>')
+    else:
+        parts.append('<p class="note">No findings need action.</p>')
+    if view.approved:
+        parts.append("<h3>Approved offensive tooling (not gating)</h3><ul>")
+        for approved in view.approved:
+            rules = ", ".join(_esc(rule) for rule in approved.rule_ids)
+            parts.append(
+                f"<li>{_esc(approved.target)} · intent {_esc(approved.intent)} · "
+                f"{rules} · {approved.downgraded} finding(s) downgraded</li>"
+            )
+        parts.append("</ul>")
+    if view.below_gate_total:
+        counts = ", ".join(
+            f"{name} {view.below_gate[name]}"
+            for name in ("critical", "high", "medium", "low", "info")
+            if view.below_gate[name]
+        )
+        parts.append(f'<p class="note">Other findings below the gate: {_esc(counts)}.</p>')
+    parts.append("</section>")
+    return "".join(parts)
+
+
 def render(report, options: AuditOptions) -> str:
     summary = report.summary()
     severity = summary["severity"]
     verdict = "PASS" if report.passed else "FAIL"
+    triage = _triage_html(report, options)
     style_hash = _csp_hash(_STYLE)
     script_hash = _csp_hash(_SCRIPT)
     csp = (
@@ -357,6 +409,7 @@ def render(report, options: AuditOptions) -> str:
         f'Taxonomy: OWASP Agentic Skills Top 10 ({_esc(OWASP_URL)})</p>\n'
         "</header>\n<main id=\"main\">\n"
         f'<section class="tiles" aria-label="Summary">{tile_html}</section>\n'
+        f"{triage}\n"
         '<section class="controls" aria-label="Filter findings">'
         '<label for="filter-severity">Severity</label>'
         '<select id="filter-severity">'
