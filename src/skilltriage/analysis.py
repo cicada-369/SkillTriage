@@ -20,6 +20,7 @@ from .models import (
     TargetInfo,
 )
 from .normalize import build_plugin, build_skill, parse_manifest_text
+from .classes import classify
 from .policy import AuditOptions, gating_findings
 from .rules import ALL_RULES, get_rule, run_rules
 from .rules.base import Rule, RuleContext
@@ -226,6 +227,8 @@ def audit_target(
                 if baseline.matches(finding, skill_id):
                     finding.baselined = True
 
+        for finding in findings:
+            finding.finding_class = classify(finding).value
         gating = gating_findings(findings, options)
         notes = list(tree.notes) + list(ctx.notes)
         if declared_intent and not intent_allowed:

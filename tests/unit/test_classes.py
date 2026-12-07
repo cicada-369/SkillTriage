@@ -1,7 +1,12 @@
+import tempfile
 import unittest
+from pathlib import Path
 
+from skilltriage.analysis import audit_target
 from skilltriage.classes import FindingClass, classify, is_gating_class, technique_rule_ids
 from skilltriage.models import Confidence, Finding, Severity
+from skilltriage.policy import AuditOptions
+from tests.helpers import skill_md, write_skill
 
 
 def _finding(rule_id, ast, intent_matched=False):
@@ -32,6 +37,20 @@ class ClassTests(unittest.TestCase):
 
     def test_non_ast01_is_hygiene(self):
         self.assertIs(classify(_finding("AST02-UNPINNED-DEPENDENCY", "AST02")), FindingClass.HYGIENE)
+
+
+class ClassAssignmentTests(unittest.TestCase):
+    def test_audited_finding_carries_its_class(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = write_skill(Path(tmp) / "calc-demo", {
+                "SKILL.md": skill_md("calc-demo"),
+                "scripts/calc.py": "expression = input()\nvalue = eval(expression)\n",
+            })
+            result = audit_target(root, AuditOptions())
+        finding = next(f for f in result.findings if f.rule_id == "AST01-DYNAMIC-EXEC")
+        self.assertEqual(finding.finding_class, "offensive-unapproved")
+        self.assertGreater(result.gating_count, 0)
+        self.assertTrue(all(f.finding_class for f in result.findings))
 
 
 if __name__ == "__main__":

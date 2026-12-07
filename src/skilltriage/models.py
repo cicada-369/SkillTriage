@@ -168,6 +168,7 @@ class Finding:
     baselined: bool = False
     intent_matched: bool = False
     fingerprint: str = ""
+    finding_class: str = ""
 
     def __post_init__(self) -> None:
         self.path = self.path.replace("\\", "/")
@@ -199,6 +200,7 @@ class Finding:
             "suppressed": self.suppressed,
             "baselined": self.baselined,
             "intent_matched": self.intent_matched,
+            "finding_class": self.finding_class,
             "fingerprint": self.fingerprint,
         }
 
