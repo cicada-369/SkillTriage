@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+from ..classes import FindingClass
 from ..models import AST_NAMES, AuditResult, OWASP_URL
 from ..policy import AuditOptions, format_gate
+from ..triage import build_triage
+from .text import UNAPPROVED_FIX
 from ..safety import escape_unsafe
 
 
@@ -40,6 +43,57 @@ def _code(value: str) -> str:
     return f"{fence}{safe}{fence}"
 
 
+def _triage_lines(report, options: AuditOptions) -> list[str]:
+    view = build_triage(report, options)
+    lines = ["## Triage", ""]
+    if view.groups:
+        lines.append(f"### Needs action ({view.gating_total})")
+        lines.append("")
+        for group in view.groups:
+            lines.append(f"#### {group.title} ({group.total})")
+            lines.append("")
+            lines.append("| Severity | Rule | Target | Location | Message |")
+            lines.append("|---|---|---|---|---|")
+            for row in group.rows:
+                finding = row.finding
+                location = _escape(finding.path) + (f":{finding.line}" if finding.line else "")
+                lines.append(
+                    f"| {finding.severity.value.capitalize()} | {_code(finding.rule_id)} "
+                    f"| {_escape(row.target)} | {_code(location)} | {_escape(finding.message)} |"
+                )
+            if group.hidden:
+                lines.append("")
+                lines.append(f"+{group.hidden} more; see the Details section or `--format json`.")
+            if group.finding_class is FindingClass.OFFENSIVE_UNAPPROVED:
+                lines.append("")
+                lines.append(f"Fix: {_escape(UNAPPROVED_FIX)}")
+            lines.append("")
+    else:
+        lines.append("No findings need action.")
+        lines.append("")
+    if view.approved:
+        lines.append("### Approved offensive tooling (not gating)")
+        lines.append("")
+        lines.append("| Target | Intent | Rules | Downgraded |")
+        lines.append("|---|---|---|---:|")
+        for approved in view.approved:
+            rules = ", ".join(_code(rule) for rule in approved.rule_ids)
+            lines.append(
+                f"| {_escape(approved.target)} | {_escape(approved.intent)} | {rules} "
+                f"| {approved.downgraded} |"
+            )
+        lines.append("")
+    if view.below_gate_total:
+        counts = ", ".join(
+            f"{name} {view.below_gate[name]}"
+            for name in ("critical", "high", "medium", "low", "info")
+            if view.below_gate[name]
+        )
+        lines.append(f"Other findings below the gate: {counts}.")
+        lines.append("")
+    return lines
+
+
 def render(report, options: AuditOptions) -> str:
     summary = report.summary()
     severity = summary["severity"]
@@ -68,6 +122,9 @@ def render(report, options: AuditOptions) -> str:
         "> Static checks are heuristic. A clean report does not prove safety or runtime behaviour.",
         "",
     ]
+    lines.extend(_triage_lines(report, options))
+    lines.append("## Details")
+    lines.append("")
 
     if report.errors:
         lines.append("## Scan errors")

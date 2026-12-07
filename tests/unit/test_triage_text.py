@@ -97,5 +97,29 @@ class TriageTextTests(unittest.TestCase):
         self.assertEqual(out, GOLDEN.read_text(encoding="utf-8"))
 
 
+class MarkdownTriageTests(unittest.TestCase):
+    def _report(self):
+        finding = _finding("AST01-EXFIL-CHAIN", cls="malicious", path="scripts/send.sh", line=4)
+        return ScanReport(tool_version="0.1.0", results=[
+            _result("skills/exfil", [finding], gating=1),
+            _result("skills/clean"),
+        ])
+
+    def test_triage_section_precedes_details(self):
+        out = render(self._report(), "markdown", _strict())
+        self.assertLess(out.index("## Triage"), out.index("## Details"))
+        self.assertIn("| Severity | Rule | Target | Location | Message |", out)
+        self.assertIn("Malicious indicator (1)", out)
+        self.assertIn("Coverage & limitations", out)
+
+    def test_untrusted_target_is_escaped_in_table(self):
+        result = _result("skills/x|<script>alert(1)</script>",
+                         [_finding("AST01-EXFIL-CHAIN", cls="malicious")], gating=1)
+        out = render(ScanReport(results=[result]), "markdown", _strict())
+        self.assertNotIn("<script>", out)
+        self.assertIn("&lt;script&gt;", out)
+        self.assertIn("\\|", out)
+
+
 if __name__ == "__main__":
     unittest.main()
