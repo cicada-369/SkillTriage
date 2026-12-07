@@ -5,7 +5,7 @@ from pathlib import Path
 from skilltriage.analysis import audit_target
 from skilltriage.classes import FindingClass, classify, is_gating_class, technique_rule_ids
 from skilltriage.inventory import Inventory
-from skilltriage.models import Confidence, Finding, Severity
+from skilltriage.models import Confidence, Finding, ScanReport, Severity
 from skilltriage.policy import AuditOptions, gating_findings
 from tests.helpers import skill_md, write_skill
 
@@ -122,6 +122,19 @@ class ApprovalGatingTests(unittest.TestCase):
         technique = next(f for f in result.findings if f.rule_id == "AST01-DYNAMIC-EXEC")
         self.assertEqual(technique.finding_class, "offensive-unapproved")
         self.assertGreater(result.gating_count, 0)
+
+
+class SummaryTests(unittest.TestCase):
+    def test_class_counts_in_scan_and_audit_summaries(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = _make_skill(tmp)
+            result = _scan(root, allowed=())
+        report = ScanReport(results=[result])
+        classes = report.summary()["classes"]
+        self.assertEqual(set(classes), {c.value for c in FindingClass})
+        self.assertEqual(sum(classes.values()), len(result.findings))
+        self.assertGreater(classes["offensive-unapproved"], 0)
+        self.assertEqual(result.summary()["classes"], classes)
 
 
 if __name__ == "__main__":

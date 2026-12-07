@@ -148,6 +148,12 @@ def make_fingerprint(rule_id: str, path: str, evidence: str) -> str:
     return hashlib.sha256(material.encode("utf-8", "replace")).hexdigest()
 
 
+# Literal copy of skilltriage.classes.FindingClass values: classes.py imports the
+# rule registry, which imports this module, so models cannot import it.
+# tests/unit/test_classes.py asserts the two stay equal.
+FINDING_CLASS_VALUES = ("malicious", "offensive-approved", "offensive-unapproved", "hygiene")
+
+
 @dataclass
 class Finding:
     rule_id: str
@@ -642,10 +648,14 @@ class AuditResult:
     def summary(self) -> dict[str, Any]:
         counts = {s.value: 0 for s in Severity}
         ast_counts = {ast: 0 for ast in AST_NAMES}
+        classes = {value: 0 for value in FINDING_CLASS_VALUES}
         for finding in self.findings:
             counts[finding.severity.value] += 1
             ast_counts[finding.ast] = ast_counts.get(finding.ast, 0) + 1
+            if finding.finding_class:
+                classes[finding.finding_class] += 1
         return {
+            "classes": classes,
             "findings": len(self.findings),
             "severity": counts,
             "ast": ast_counts,
@@ -699,6 +709,7 @@ class ScanReport:
         suppressed = 0
         baselined = 0
         intent = 0
+        classes = {value: 0 for value in FINDING_CLASS_VALUES}
         for result in self.results:
             files += len(result.files)
             gating += result.gating_count
@@ -708,9 +719,12 @@ class ScanReport:
                 findings += 1
                 counts[finding.severity.value] += 1
                 ast_counts[finding.ast] = ast_counts.get(finding.ast, 0) + 1
+                if finding.finding_class:
+                    classes[finding.finding_class] += 1
                 if finding.intent_matched:
                     intent += 1
         return {
+            "classes": classes,
             "targets": len(self.results),
             "findings": findings,
             "severity": counts,
