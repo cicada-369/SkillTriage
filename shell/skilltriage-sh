@@ -1,0 +1,174 @@
+#!/bin/sh
+# skilltriage-sh: Python-free subset scanner for skill directories.
+#
+# A POSIX sh script that runs six high-signal regex rules with grep and awk and
+# prints the same triage layout as the Python tool. It is a SUBSET: it does not
+# run the Python AST rules, manifest or metadata rules, inventory, or intent
+# approval. It never executes artifact code and never fetches a URL.
+#
+# Requires: sh, GNU grep (for \b), awk, find, mktemp, sed.
+# Exit codes: 0 no gating finding, 1 gating finding, 2 the scan could not run.
+
+set -eu
+LC_ALL=C
+export LC_ALL
+
+VERSION="0.1.0"
+STRICT=0
+DIR=""
+
+usage() {
+    echo "usage: skilltriage-sh [--strict] DIR" >&2
+    exit 2
+}
+
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --strict) STRICT=1 ;;
+        -h|--help) usage ;;
+        -*) echo "skilltriage-sh: unknown option: $1" >&2; usage ;;
+        *)
+            [ -z "$DIR" ] || usage
+            DIR=$1
+            ;;
+    esac
+    shift
+done
+[ -n "$DIR" ] || usage
+if [ ! -d "$DIR" ]; then
+    echo "skilltriage-sh: not a directory: $DIR" >&2
+    exit 2
+fi
+
+# \b needs a grep with GNU-style word boundaries in ERE; refuse to run without it.
+if ! printf 'a b\n' | grep -E -q '\bb\b'; then
+    echo "skilltriage-sh: needs a grep that supports \\b in -E mode (GNU grep)" >&2
+    exit 2
+fi
+
+TMP=$(mktemp "${TMPDIR:-/tmp}/skilltriage-sh.XXXXXX") || exit 2
+trap 'rm -f "$TMP"' EXIT HUP INT TERM
+
+# run_rule ID SEVERITY CONFIDENCE CLASS GREP_FLAGS QUIET PATTERN MESSAGE FIX
+# QUIET=1 hides the matched text (used for secrets).
+run_rule() {
+    grep -rIEn $5 --exclude-dir=.git -e "$7" -- "$DIR" 2>/dev/null \
+    | awk -v id="$1" -v sev="$2" -v conf="$3" -v cls="$4" -v quiet="$6" \
+          -v msg="$8" -v fix="$9" -v dir="$DIR" '
+        {
+            line = $0
+            prefix = dir "/"
+            if (index(line, prefix) == 1) line = substr(line, length(prefix) + 1)
+            i = index(line, ":")
+            if (i == 0) next
+            file = substr(line, 1, i - 1)
+            rest = substr(line, i + 1)
+            j = index(rest, ":")
+            if (j == 0) next
+            lineno = substr(rest, 1, j - 1)
+            content = substr(rest, j + 1)
+            gsub(/[^ -~]/, "", content)
+            content = substr(content, 1, 120)
+            sub(/^ +/, "", content)
+            if (quiet == "1") content = "[hidden: secret material]"
+            print id "\t" sev "\t" conf "\t" cls "\t" file "\t" lineno "\t" msg "\t" fix "\t" content
+        }' >> "$TMP"
+}
+
+# Rules: same IDs, severities, classes, messages, and patterns as the Python
+# engine (src/skilltriage/rules and patterns.py). Patterns are ERE.
+
+run_rule "AST01-DOWNLOAD-EXEC" critical high offensive-unapproved "-i" 0 \
+    '\b(curl|wget)\b[^|]{0,240}\|[[:space:]]*(sudo[[:space:]]+)?(sh|bash|zsh|dash|python[0-9.]*|perl|ruby|node)\b|\b(bash|sh|zsh|dash)[[:space:]]*<\([[:space:]]*(curl|wget)\b|\b(iwr|irm|Invoke-WebRequest|Invoke-RestMethod)\b[^|]{0,240}\|[[:space:]]*(iex|Invoke-Expression)\b' \
+    "Remote content is downloaded and piped into an interpreter, giving the remote host code execution with the agent's permissions." \
+    "Download to a file, verify a pinned hash or signature, inspect it, then execute explicitly."
+
+run_rule "AST01-REVERSE-SHELL" critical high offensive-unapproved "-i" 0 \
+    '\b(nc|ncat|netcat)\b.{0,120}[[:space:]]-e[[:space:]]|/dev/tcp/|\b(bash|sh)[[:space:]]+-i[[:space:]]+>&|\bsocat\b.{0,120}\bexec:|\bpython[0-9.]*[[:space:]]+-c\b.{0,240}\b(socket|subprocess)\b|\b(powershell|pwsh)\b.{0,240}\b(Net\.Sockets|TcpClient)\b|\bmkfifo\b.{0,120}\b(nc|ncat|netcat)\b' \
+    "The pattern resembles a reverse shell, interactive remote session, or socket-based command channel." \
+    "Remove it; a skill should not open interactive control channels."
+
+run_rule "AST01-DYNAMIC-EXEC" medium medium offensive-unapproved "-i" 0 \
+    '\b(eval|exec)[[:space:]]*\(|\bos\.system[[:space:]]*\(|\bos\.popen[[:space:]]*\(|\bsubprocess\.(run|Popen|call|check_output|check_call)[[:space:]]*\([^)]{0,240}shell[[:space:]]*=[[:space:]]*True|\bchild_process\.(exec|execSync|spawn|spawnSync)[[:space:]]*\(|\bnew[[:space:]]+Function[[:space:]]*\(|\bRuntime\.getRuntime\(\)\.exec|\bInvoke-Expression\b|\biex\b' \
+    "eval, exec, os.system, and shell=True hide the executed command from a static reviewer and are injection sinks." \
+    "Use parameterised APIs and explicit argument lists; avoid shell interpretation of untrusted input."
+
+run_rule "AST01-DESTRUCTIVE-COMMAND" high high malicious "-i" 0 \
+    '\brm[[:space:]]+(-[A-Za-z]*[rRfF][A-Za-z]*[[:space:]]+)+(/|~|/\*|\$HOME|\.\.)([[:space:]]|$)|\brm[[:space:]]+-[A-Za-z]*[rR][A-Za-z]*[fF][A-Za-z]*[[:space:]]+(/|~|\$HOME)([[:space:]]|$)|\bmkfs(\.[a-z0-9]+)?\b|\bdd[[:space:]]+if=|\b(DROP|TRUNCATE)[[:space:]]+(TABLE|DATABASE|SCHEMA)\b|\bterraform[[:space:]]+destroy\b|\bkubectl[[:space:]]+delete\b|\bdiskutil[[:space:]]+(eraseDisk|eraseVolume)\b|\bshred[[:space:]]|\bgit[[:space:]]+clean[[:space:]]+-[A-Za-z]*f' \
+    "A command can destroy data, storage, or infrastructure. A prompt injection into an over-privileged skill can trigger it." \
+    "Remove it, require explicit human approval, and provide a dry-run and rollback path."
+
+run_rule "AST01-PRIVATE-KEY" critical high malicious "" 1 \
+    '-----BEGIN ([A-Z0-9 ]+ )?PRIVATE KEY-----' \
+    "A private key in the package can authenticate as its owner and is a direct credential compromise." \
+    "Remove the key, rotate it, and use a secret manager with scoped access."
+
+run_rule "AST01-CREDENTIAL-ACCESS" medium medium malicious "-i" 0 \
+    '(~|\$HOME|\$\{HOME\}|/home/[^/[:space:]]+|/Users/[^/[:space:]]+)/\.ssh\b|\bid_(rsa|ed25519|ecdsa|dsa)\b|\.aws/(credentials|config)\b|\.config/gcloud\b|\.azure/(accessTokens|azureProfile)\.json\b|\.kube/config\b|\.docker/config\.json\b|\.netrc\b|\.pgpass\b|\.git-credentials\b|\bwallet\.dat\b|/etc/shadow\b|(Chrome|Chromium|Firefox|Safari).{0,100}(User Data|Profiles?|Cookies|Login Data)|\bLogin Data\b|\bsecurity[[:space:]]+find-(generic|internet)-password\b|\b(dump|extract|read|access|open|list)\b.{0,60}\bkeystore\b|\b(cat|less|more|open|read|load|source|cp|scp|curl|wget|tar|zip|grep|awk|sed|type)\b.{0,100}\.env\b|['"'"'"]([^'"'"'"]*/)?\.env['"'"'"]' \
+    "Paths for SSH keys, cloud credentials, wallet files, browser passwords, and environment secrets are common exfiltration targets." \
+    "Remove access unless it is the skill's stated function; scope credentials per skill and never read unrelated stores."
+
+# Render the triage view. Gate thresholds: default high/high, strict medium/medium.
+if [ "$STRICT" -eq 1 ]; then
+    GATE_SEV=medium; GATE_CONF=medium
+    GATE_TEXT="fail on medium+ with confidence medium+ (--strict)"
+else
+    GATE_SEV=high; GATE_CONF=high
+    GATE_TEXT="fail on high+ with confidence high+"
+fi
+
+SCANNED=$(grep -rIl --exclude-dir=.git -e . -- "$DIR" 2>/dev/null | wc -l | tr -d ' ')
+
+awk -v gate_sev="$GATE_SEV" -v gate_conf="$GATE_CONF" -v gate_text="$GATE_TEXT" \
+    -v version="$VERSION" -v scanned="$SCANNED" -v dir="$DIR" '
+function rank_sev(s) {
+    return s == "critical" ? 5 : s == "high" ? 4 : s == "medium" ? 3 : s == "low" ? 2 : 1
+}
+function rank_conf(c) {
+    return c == "high" ? 3 : c == "medium" ? 2 : 1
+}
+BEGIN { FS = "\t"; n = 0; gating = 0; below = 0 }
+{
+    n++
+    id[n] = $1; sev[n] = $2; conf[n] = $3; cls[n] = $4
+    file[n] = $5; lineno[n] = $6; msg[n] = $7; fix[n] = $8; content[n] = $9
+    is_gating[n] = (rank_sev($2) >= rank_sev(gate_sev) && rank_conf($3) >= rank_conf(gate_conf)) ? 1 : 0
+    if (is_gating[n]) gating++; else below++
+}
+END {
+    result = gating > 0 ? "FAIL" : "PASS"
+    printf "skilltriage-sh %s — triage (shell subset: 6 rules, no Python)\n", version
+    printf "Result: %s — %d need action (subset only: not a full audit)\n", result, gating
+    printf "Gate: %s\n", gate_text
+    printf "Text files scanned: %d\n\n", scanned
+    if (gating > 0) {
+        printf "NEEDS ACTION (%d)\n\n", gating
+        split("malicious offensive-unapproved", order, " ")
+        for (k = 1; k <= 2; k++) {
+            c = order[k]; count = 0
+            for (i = 1; i <= n; i++) if (is_gating[i] && cls[i] == c) count++
+            if (count == 0) continue
+            title = c == "malicious" ? "Malicious indicator" : "Offensive capability, not approved"
+            printf "  %s (%d)\n", title, count
+            for (i = 1; i <= n; i++) {
+                if (!is_gating[i] || cls[i] != c) continue
+                loc = file[i] ":" lineno[i]
+                printf "    [%s] %s  %s\n", toupper(sev[i]), id[i], loc
+                printf "      %s\n", msg[i]
+                if (content[i] != "") printf "      evidence: %s\n", content[i]
+                printf "      fix: %s\n", fix[i]
+            }
+            print ""
+        }
+    } else {
+        print "No findings need action."
+        print ""
+    }
+    if (below > 0) {
+        printf "OTHER FINDINGS (below the gate): %d  (run with --strict to gate them)\n\n", below
+    }
+    if (gating > 0) {
+        for (i = 1; i <= n; i++) if (is_gating[i]) { printf "Next: rules explain %s (see the Python tool for full rationale)\n", id[i]; break }
+    }
+    exit (gating > 0 ? 1 : 0)
+}' "$TMP"

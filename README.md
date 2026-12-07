@@ -81,6 +81,26 @@ make zipapp
 ./dist/skilltriage.pyz scan
 ```
 
+## Python-free option: `shell/skilltriage-sh`
+
+For a quick check with no Python installed, `shell/skilltriage-sh` is a POSIX
+`sh` script that runs six high-signal rules with `grep` and `awk`:
+
+```bash
+sh shell/skilltriage-sh path/to/skill          # default gate: high+ with high confidence
+sh shell/skilltriage-sh --strict path/to/skill # medium+ with medium+ confidence
+```
+
+It needs GNU grep (for `\b`) and exits `0` (pass), `1` (gating finding), or `2`
+(could not run). It prints the same triage layout, and the header always says
+`subset only`. **It is not the full scanner.** It does not run the Python AST,
+manifest, metadata, inventory, plugin, or intent checks, and it has no declared-intent
+approval, so every technique finding is `offensive-unapproved`. Use the Python tool
+for a real audit. The rules are `AST01-DOWNLOAD-EXEC`, `AST01-REVERSE-SHELL`,
+`AST01-DYNAMIC-EXEC`, `AST01-DESTRUCTIVE-COMMAND`, `AST01-PRIVATE-KEY`, and
+`AST01-CREDENTIAL-ACCESS`. The fork-bomb pattern from the Python rule is not
+ported.
+
 ## Quick start
 
 One command scans installed skills and plugins and prints a summary:
