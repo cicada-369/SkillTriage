@@ -124,6 +124,27 @@ class ApprovalGatingTests(unittest.TestCase):
         self.assertGreater(result.gating_count, 0)
 
 
+class SarifClassTests(unittest.TestCase):
+    def test_approved_result_carries_class_and_note_level(self):
+        import json
+
+        from skilltriage.report import render
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = _make_skill(tmp)
+            inventory = Inventory()
+            inventory.sync([_scan(root, allowed=())])
+            result = _scan(root, inventory=inventory)
+        payload = json.loads(render(ScanReport(results=[result]), "sarif", _strict_options()))
+        entries = [
+            item for item in payload["runs"][0]["results"]
+            if item["ruleId"] == "AST01-DYNAMIC-EXEC"
+        ]
+        self.assertEqual(len(entries), 1)
+        self.assertEqual(entries[0]["properties"]["findingClass"], "offensive-approved")
+        self.assertEqual(entries[0]["level"], "note")
+
+
 class SummaryTests(unittest.TestCase):
     def test_class_counts_in_scan_and_audit_summaries(self):
         with tempfile.TemporaryDirectory() as tmp:

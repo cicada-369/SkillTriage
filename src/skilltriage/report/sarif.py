@@ -66,6 +66,15 @@ def _artifact(result: AuditResult, path: str) -> dict | None:
     return artifact
 
 
+def _result_level(finding, suppressed: bool) -> str:
+    if suppressed:
+        return "none"
+    if finding.finding_class == "offensive-approved":
+        # Approved offensive tooling is reported for awareness, never as a failure.
+        return "note"
+    return _LEVEL.get(finding.severity, "warning")
+
+
 def _run(result: AuditResult, report) -> dict:
     findings = result.findings
     rule_ids = sorted({finding.rule_id for finding in findings})
@@ -106,7 +115,7 @@ def _run(result: AuditResult, report) -> dict:
         entry: dict = {
             "ruleId": finding.rule_id,
             "ruleIndex": rule_index[finding.rule_id],
-            "level": "none" if suppressed else _LEVEL.get(finding.severity, "warning"),
+            "level": _result_level(finding, suppressed),
             "message": {"text": finding.message},
             "partialFingerprints": {"skilltriage/v1": finding.fingerprint},
             "properties": {
@@ -120,6 +129,7 @@ def _run(result: AuditResult, report) -> dict:
                 "cwes": list(finding.cwes),
                 "tags": list(finding.tags),
                 "intent_matched": finding.intent_matched,
+                "findingClass": finding.finding_class,
                 "layer": "static",
             },
         }
