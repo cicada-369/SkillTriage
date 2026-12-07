@@ -78,6 +78,7 @@ class ReportTests(unittest.TestCase):
         self.assertIn("Coverage & limitations", text)
 
     def test_text_report(self):
+        self.options.verbose = True  # the coverage section is part of --details
         text = render(self.report, "text", self.options)
         self.assertIn("skilltriage", text)
         self.assertIn("AST01-DOWNLOAD-EXEC", text)

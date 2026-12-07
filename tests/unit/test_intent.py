@@ -64,8 +64,11 @@ class IntentTests(unittest.TestCase):
         options.allowed_intents = ["offensive-security"]
         report = audit_paths([FIXTURE], options, inventory=inventory)
         text = render(report, "text", options)
-        self.assertIn("declared intent: offensive-security", text)
+        self.assertIn("intent offensive-security", text)
         self.assertIn("1 finding(s) downgraded", text)
+        options.verbose = True  # the coverage notes are part of --details
+        self.assertIn("declared intent: offensive-security", render(report, "text", options))
+        options.verbose = False
         markdown = render(report, "markdown", options)
         self.assertIn("**Declared intent:**", markdown)
         self.assertIn("1 finding(s) downgraded", markdown)

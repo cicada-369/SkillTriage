@@ -48,6 +48,7 @@ class TriageGroup:
 @dataclass
 class ApprovedTarget:
     target: str
+    intent: str
     rule_ids: list[str]
     downgraded: int
 
@@ -97,6 +98,7 @@ def build_triage(report: ScanReport, options: AuditOptions, *, row_cap: int = RO
         if approved_hits:
             approved.append(ApprovedTarget(
                 target=target,
+                intent=result.target.declared_intent,
                 rule_ids=sorted({finding.rule_id for finding in approved_hits}),
                 downgraded=len(approved_hits),
             ))

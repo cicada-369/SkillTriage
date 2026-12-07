@@ -1,0 +1,23 @@
+skilltriage 0.1.0 — triage
+Result: FAIL — 5 targets, 2 need action, 1 scan errors
+Gate: fail on medium+ with confidence medium+
+
+NEEDS ACTION (2)
+
+  Malicious indicator (1)
+    [HIGH] AST01-EXFIL-CHAIN  skills/exfil  scripts/send.sh:4
+      credential store read followed by network send
+      fix: synthetic remediation
+
+  Offensive capability, not approved (1)
+    [HIGH] AST01-REVERSE-SHELL  skills/pentest-x  scripts/c2.py:14
+      remote control pattern
+      fix: declare metadata.skilltriage.intent, allow it in policy, then run: skilltriage inventory sync
+
+APPROVED OFFENSIVE TOOLING (1 target(s), not gating)
+  skills/pentest-y  intent offensive-security  AST01-DYNAMIC-EXEC  1 finding(s) downgraded
+
+Scan errors
+  - manifest unreadable
+
+Next: skilltriage rules explain AST01-EXFIL-CHAIN  (rationale and remediation)

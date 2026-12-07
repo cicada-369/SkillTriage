@@ -2,9 +2,16 @@
 
 from __future__ import annotations
 
+from ..classes import FindingClass
 from ..models import AST_NAMES, AuditResult, Severity
 from ..policy import AuditOptions, format_gate, gating_findings
 from ..safety import escape_unsafe
+from ..triage import build_triage
+
+UNAPPROVED_FIX = (
+    "declare metadata.skilltriage.intent, allow it in policy, "
+    "then run: skilltriage inventory sync"
+)
 
 _COLORS = {
     Severity.CRITICAL: "\033[1;31m",
@@ -69,7 +76,83 @@ def _render_finding(finding, color: bool) -> list[str]:
     return lines
 
 
+def render_triage(report, options: AuditOptions) -> str:
+    """The default text view: what needs action, approved tooling, and counts."""
+    color = bool(options.color)
+    view = build_triage(report, options)
+    verdict = "PASS" if report.passed else "FAIL"
+    out: list[str] = [
+        f"skilltriage {report.tool_version} — triage",
+        f"Result: {verdict} — {view.total_targets} targets, "
+        f"{view.gating_total} need action, {len(view.error_messages)} scan errors",
+        f"Gate: {format_gate(options)}",
+        "",
+    ]
+
+    if view.groups:
+        out.append(f"NEEDS ACTION ({view.gating_total})")
+        out.append("")
+        for group in view.groups:
+            out.append(f"  {group.title} ({group.total})")
+            for row in group.rows:
+                finding = row.finding
+                location = _s(finding.path) + (f":{finding.line}" if finding.line else "")
+                out.append(
+                    f"    {_badge(finding.severity, color)} {finding.rule_id}  "
+                    f"{_s(row.target)}  {location}"
+                )
+                out.append(f"      {_s(finding.message)}")
+                fix = (
+                    UNAPPROVED_FIX
+                    if group.finding_class is FindingClass.OFFENSIVE_UNAPPROVED
+                    else finding.remediation
+                )
+                if fix:
+                    out.append(f"      fix: {_s(fix)}")
+            if group.hidden:
+                out.append(f"    +{group.hidden} more (use --details or --format json)")
+            out.append("")
+    elif not view.error_messages:
+        out.append("No findings need action.")
+        out.append("")
+
+    if view.approved:
+        out.append(f"APPROVED OFFENSIVE TOOLING ({len(view.approved)} target(s), not gating)")
+        for approved in view.approved:
+            rules = ", ".join(_s(rule) for rule in approved.rule_ids)
+            out.append(
+                f"  {_s(approved.target)}  intent {_s(approved.intent)}  {rules}  "
+                f"{approved.downgraded} finding(s) downgraded"
+            )
+        out.append("")
+
+    if view.below_gate_total:
+        counts = ", ".join(
+            f"{name} {view.below_gate[name]}"
+            for name in ("critical", "high", "medium", "low", "info")
+            if view.below_gate[name]
+        )
+        out.append("OTHER FINDINGS (below the gate)")
+        out.append(f"  {counts}  (use --details)")
+        out.append("")
+
+    if view.error_messages:
+        out.append("Scan errors")
+        for error in view.error_messages:
+            out.append(f"  - {_s(error)}")
+        out.append("")
+
+    if view.groups:
+        first = view.groups[0].rows[0].finding
+        out.append(f"Next: skilltriage rules explain {first.rule_id}  (rationale and remediation)")
+        out.append("")
+
+    return "\n".join(out).rstrip() + "\n"
+
+
 def render(report, options: AuditOptions, *, verbose: bool = False) -> str:
+    if not verbose:
+        return render_triage(report, options)
     color = bool(options.color)
     out: list[str] = []
     summary = report.summary()
