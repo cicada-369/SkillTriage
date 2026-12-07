@@ -151,7 +151,13 @@ def make_fingerprint(rule_id: str, path: str, evidence: str) -> str:
 # Literal copy of skilltriage.classes.FindingClass values: classes.py imports the
 # rule registry, which imports this module, so models cannot import it.
 # tests/unit/test_classes.py asserts the two stay equal.
-FINDING_CLASS_VALUES = ("malicious", "offensive-approved", "offensive-unapproved", "hygiene")
+FINDING_CLASS_VALUES = (
+    "malicious",
+    "unsafe-code",
+    "offensive-approved",
+    "offensive-unapproved",
+    "hygiene",
+)
 
 
 @dataclass

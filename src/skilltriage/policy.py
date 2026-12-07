@@ -41,6 +41,7 @@ class AuditOptions:
     show_baselined: bool = False
     trust_inline_suppressions: bool = False
     allowed_intents: list[str] = field(default_factory=list)
+    unsafe_code_class: bool = False
     verbose: bool = False
     color: bool = True
     inventory_path: str | None = None
@@ -133,7 +134,8 @@ def apply_config(options: AuditOptions, config: dict[str, Any]) -> AuditOptions:
                 f"invalid audit.min_confidence: {audit['min_confidence']!r}"
             ) from exc
     for key in ("include_vendor", "show_suppressed", "show_baselined", "verbose", "color",
-                "require_inventory", "update_inventory", "trust_inline_suppressions"):
+                "require_inventory", "update_inventory", "trust_inline_suppressions",
+                "unsafe_code_class"):
         if key in audit and isinstance(audit[key], bool):
             setattr(options, key, audit[key])
     for key in ("max_file_bytes", "max_total_bytes", "max_files", "max_archive_entries",

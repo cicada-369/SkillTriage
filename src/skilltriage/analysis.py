@@ -228,7 +228,9 @@ def audit_target(
                     finding.baselined = True
 
         for finding in findings:
-            finding.finding_class = classify(finding).value
+            finding.finding_class = classify(
+                finding, unsafe_code_class=options.unsafe_code_class
+            ).value
         gating = gating_findings(findings, options)
         notes = list(tree.notes) + list(ctx.notes)
         if declared_intent and not intent_allowed:
