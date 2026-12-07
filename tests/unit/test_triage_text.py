@@ -120,6 +120,13 @@ class MarkdownTriageTests(unittest.TestCase):
         self.assertIn("&lt;script&gt;", out)
         self.assertIn("\\|", out)
 
+    def test_location_is_escaped_once(self):
+        finding = _finding("AST01-EXFIL-CHAIN", cls="malicious", path="scripts/a<b>&c.sh", line=2)
+        out = render(ScanReport(results=[_result("t", [finding], gating=1)]),
+                     "markdown", _strict())
+        self.assertIn("scripts/a&lt;b&gt;&amp;c.sh:2", out)
+        self.assertNotIn("&amp;lt;", out)
+
 
 if __name__ == "__main__":
     unittest.main()

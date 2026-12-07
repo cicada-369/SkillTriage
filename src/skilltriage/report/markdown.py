@@ -56,7 +56,7 @@ def _triage_lines(report, options: AuditOptions) -> list[str]:
             lines.append("|---|---|---|---|---|")
             for row in group.rows:
                 finding = row.finding
-                location = _escape(finding.path) + (f":{finding.line}" if finding.line else "")
+                location = finding.path + (f":{finding.line}" if finding.line else "")
                 lines.append(
                     f"| {finding.severity.value.capitalize()} | {_code(finding.rule_id)} "
                     f"| {_escape(row.target)} | {_code(location)} | {_escape(finding.message)} |"
