@@ -47,32 +47,39 @@ control mapping and its limits are in
 are described in [`docs/PLUGINS.md`](docs/PLUGINS.md); the intent policy is in
 [`docs/INTENT.md`](docs/INTENT.md).
 
-## Install
+## Get started
 
-Requires **Python 3.11+**. There are no runtime dependencies.
+Requires **Python 3.11+**. There are no runtime dependencies, and you do not
+need a virtual environment to run it.
 
-### From source (recommended)
+### Run it straight from the folder (no install)
 
 ```bash
 git clone https://github.com/cicada-369/SkillTriage.git
 cd SkillTriage
+./bin/skilltriage --version
+./bin/skilltriage audit examples/secure-skill
+```
+
+The launcher is a shell script, so on Windows run these commands from Git Bash or
+WSL, or use the install step below. Those paths are not tested.
+
+The launcher sets `PYTHONSAFEPATH=1`, so Python does not import modules from the
+current working directory (which may be an untrusted package).
+
+### Install the `skilltriage` command (optional)
+
+Install this only if you want to type `skilltriage` from any folder. It uses a
+virtual environment so it does not touch your system Python:
+
+```bash
 python3 -m venv .venv
 . .venv/bin/activate
 python -m pip install -e .
 skilltriage --version
 ```
 
-`pipx install .` also works.
-
-### Without installing
-
-```bash
-./bin/skilltriage --version
-./bin/skilltriage audit examples/secure-skill
-```
-
-The launcher sets `PYTHONSAFEPATH=1`, so Python does not import modules from the
-current working directory (which may be an untrusted package).
+`pipx install .` also works and avoids managing the virtual environment yourself.
 
 ### Single-file zipapp
 
@@ -91,7 +98,8 @@ sh shell/skilltriage-sh path/to/skill          # default gate: high+ with high c
 sh shell/skilltriage-sh --strict path/to/skill # medium+ with medium+ confidence
 ```
 
-It needs GNU grep (for `\b`) and exits `0` (pass), `1` (gating finding), or `2`
+It uses GNU grep features (for `\b`). It has been tested on Linux only, so other
+systems, including macOS, are untested. It exits `0` (pass), `1` (gating finding), or `2`
 (could not run). It prints the same triage layout, and the header always says
 `subset only`. **It is not the full scanner.** It does not run the Python AST,
 manifest, metadata, inventory, plugin, or intent checks, and it has no declared-intent
@@ -102,6 +110,9 @@ for a real audit. The rules are `AST01-DOWNLOAD-EXEC`, `AST01-REVERSE-SHELL`,
 ported.
 
 ## Quick start
+
+The examples below use the `skilltriage` command. If you did not install it, run
+the same commands as `./bin/skilltriage` from the SkillTriage folder.
 
 One command scans installed skills and plugins and prints a summary:
 
