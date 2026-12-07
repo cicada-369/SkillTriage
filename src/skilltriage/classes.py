@@ -2,6 +2,12 @@
 
 The technique rule set is read from the rule registry (``intent_family``), so
 the declared-intent downgrade and the classes cannot drift apart.
+
+``UNSAFE_CODE`` is opt-in (``unsafe_code_class``). When it is off, the rules in
+``UNSAFE_CODE_RULES`` are classed as ``malicious``, as before. When it is on,
+they are classed as ``unsafe-code``: a code-quality signal that is never
+approvable, never downgraded, and gates under the active profile like any other
+finding.
 """
 
 from __future__ import annotations
@@ -17,9 +23,15 @@ if TYPE_CHECKING:
 
 INTENT_FAMILY = "offensive-security"
 
+UNSAFE_CODE_RULES = frozenset({
+    "AST01-PY-UNSAFE-CALL",
+    "AST01-PY-SHELL-EXEC",
+})
+
 
 class FindingClass(str, Enum):
     MALICIOUS = "malicious"
+    UNSAFE_CODE = "unsafe-code"
     OFFENSIVE_APPROVED = "offensive-approved"
     OFFENSIVE_UNAPPROVED = "offensive-unapproved"
     HYGIENE = "hygiene"
@@ -32,11 +44,13 @@ def technique_rule_ids() -> frozenset[str]:
     )
 
 
-def classify(finding: "Finding") -> FindingClass:
+def classify(finding: "Finding", *, unsafe_code_class: bool = False) -> FindingClass:
     if finding.intent_matched:
         return FindingClass.OFFENSIVE_APPROVED
     if finding.rule_id in technique_rule_ids():
         return FindingClass.OFFENSIVE_UNAPPROVED
+    if unsafe_code_class and finding.rule_id in UNSAFE_CODE_RULES:
+        return FindingClass.UNSAFE_CODE
     if finding.ast == "AST01":
         return FindingClass.MALICIOUS
     return FindingClass.HYGIENE

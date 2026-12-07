@@ -102,6 +102,7 @@ Every finding has one class. It is shown in text, Markdown, HTML, JSON
 | Class | Meaning | Gates? |
 |---|---|---|
 | `malicious` | Concealment, credential theft, exfiltration, persistence, approval bypass, hidden payloads, and other AST01 rules that are not in the technique set. | Yes |
+| `unsafe-code` | `AST01-PY-UNSAFE-CALL` (`eval`, `pickle`) and `AST01-PY-SHELL-EXEC` (`shell=True`), only when `--unsafe-code-class` or `audit.unsafe_code_class = true` is set. Never downgraded and never approvable. | Yes, by severity, under the active profile |
 | `offensive-approved` | One of the six technique rules on a skill whose intent is allowed and whose inventory hash matches. | No; listed under "Approved offensive tooling" |
 | `offensive-unapproved` | The same technique rules on a skill without an approved declaration. | Yes; the fix says to declare the intent, allow it in policy, then run `skilltriage inventory sync` |
 | `hygiene` | Everything else: supply chain, metadata, isolation, governance, scanning gaps. | Yes, by severity, as before |
@@ -109,10 +110,15 @@ Every finding has one class. It is shown in text, Markdown, HTML, JSON
 Changing an approved artifact changes its hash, so its technique findings become
 `offensive-unapproved` until it is re-inventoried.
 
-**Known limit.** `AST01-PY-UNSAFE-CALL` (for example `eval()` or `pickle`) and
-`AST01-PY-SHELL-EXEC` (`shell=True`) are not in the technique set. An approved
-Python offensive skill that uses them still gates as `malicious`. Adding them to
-the set is a policy change; it is not made by this release.
+**Unsafe code.** `AST01-PY-UNSAFE-CALL` (for example `eval()` or `pickle`) and
+`AST01-PY-SHELL-EXEC` (`shell=True`) are not in the technique set, so an approved
+Python offensive skill that uses them is not downgraded. By default they are
+classed `malicious`, as before. With `--unsafe-code-class` (or
+`audit.unsafe_code_class = true` in config) they are classed `unsafe-code`: the
+label says "unsafe code, not malicious behaviour", and the finding still gates
+under the active profile. The option changes the label only; the gate outcome is
+the same either way. Adding these rules to the technique set would be a policy
+change and is not made here.
 
 ## Why the inventory gate exists
 

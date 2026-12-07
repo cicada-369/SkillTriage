@@ -16,12 +16,14 @@ ROW_CAP = 10
 
 GROUP_ORDER = (
     FindingClass.MALICIOUS,
+    FindingClass.UNSAFE_CODE,
     FindingClass.OFFENSIVE_UNAPPROVED,
     FindingClass.HYGIENE,
 )
 
 GROUP_TITLES = {
     FindingClass.MALICIOUS: "Malicious indicator",
+    FindingClass.UNSAFE_CODE: "Unsafe code (never approvable)",
     FindingClass.OFFENSIVE_UNAPPROVED: "Offensive capability, not approved",
     FindingClass.HYGIENE: "Hygiene",
 }

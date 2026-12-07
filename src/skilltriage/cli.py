@@ -82,6 +82,11 @@ def _add_report(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("-o", "--output", metavar="FILE", help="write the report to a file")
     parser.add_argument("--no-color", action="store_true", help="disable ANSI colour")
     parser.add_argument(
+        "--unsafe-code-class",
+        action="store_true",
+        help="label eval/shell=True findings as unsafe-code (never approvable) instead of malicious",
+    )
+    parser.add_argument(
         "--details",
         action="store_true",
         help="full per-finding detail instead of the triage summary",
@@ -224,6 +229,7 @@ def _build_options(args) -> AuditOptions:
         "show_baselined",
         "verbose",
         "trust_inline_suppressions",
+        "unsafe_code_class",
     ):
         if getattr(args, key, False):
             setattr(options, key, True)

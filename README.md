@@ -154,9 +154,11 @@ confidence and never gate, but they stay in every report. A changed artifact no
 longer qualifies.
 
 Every finding carries a class: `malicious`, `offensive-approved`,
-`offensive-unapproved`, or `hygiene`. Only `offensive-approved` never gates. An
-unapproved technique finding gates, and the triage output says how to declare and
-inventory the skill. See [`docs/INTENT.md`](docs/INTENT.md#finding-classes).
+`offensive-unapproved`, `hygiene`, or (opt-in) `unsafe-code`. Only
+`offensive-approved` never gates. An unapproved technique finding gates, and the
+triage output says how to declare and inventory the skill. Pass
+`--unsafe-code-class` to label `eval()` and `shell=True` findings as unsafe code
+instead of malicious. See [`docs/INTENT.md`](docs/INTENT.md#finding-classes).
 
 ```bash
 # metadata.skilltriage.intent: offensive-security in SKILL.md
