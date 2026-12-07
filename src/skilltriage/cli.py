@@ -81,7 +81,16 @@ def _add_report(parser: argparse.ArgumentParser) -> None:
     )
     parser.add_argument("-o", "--output", metavar="FILE", help="write the report to a file")
     parser.add_argument("--no-color", action="store_true", help="disable ANSI colour")
-    parser.add_argument("--verbose", action="store_true", help="show full findings for every target")
+    parser.add_argument(
+        "--details",
+        action="store_true",
+        help="full per-finding detail instead of the triage summary",
+    )
+    parser.add_argument(
+        "--verbose",
+        action="store_true",
+        help="alias for --details (kept for one release)",
+    )
     parser.add_argument("--show-suppressed", action="store_true", help="include inline-suppressed findings")
     parser.add_argument("--show-baselined", action="store_true", help="include baselined findings")
 
@@ -218,6 +227,8 @@ def _build_options(args) -> AuditOptions:
     ):
         if getattr(args, key, False):
             setattr(options, key, True)
+    if getattr(args, "details", False):
+        options.verbose = True
     if getattr(args, "no_color", False):
         options.color = False
     if getattr(args, "inventory_file", None):
